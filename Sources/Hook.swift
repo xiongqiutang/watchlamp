@@ -43,6 +43,7 @@ enum Hook {
             r.project = projectName(cwd)
             r.cwd = cwd
         }
+        r.repo = repository(of: r.cwd)
         if let t = obj["session_title"] as? String, !t.isEmpty { r.title = t }
         if let pid = Proc.claudePID() { r.pid = pid }
         if r.hostBundle == nil { r.hostBundle = Proc.hostBundleID() }
@@ -235,14 +236,32 @@ enum Hook {
 
     static func projectName(_ cwd: String) -> String {
         if cwd == NSHomeDirectory() { return "~" }
-        // Claude Code worktrees live in <repo>/.claude/worktrees/<name>.
-        if let range = cwd.range(of: "/.claude/worktrees/") {
-            let repo = (String(cwd[..<range.lowerBound]) as NSString).lastPathComponent
-            let tree = cwd[range.upperBound...].split(separator: "/").first.map(String.init) ?? ""
-            return tree.isEmpty ? repo : "\(repo) · \(tree)"
+        if let tree = claudeWorktree(cwd) {
+            let repo = (tree.repo as NSString).lastPathComponent
+            return tree.name.isEmpty ? repo : "\(repo) · \(tree.name)"
         }
         let name = (cwd as NSString).lastPathComponent
         return name.isEmpty ? cwd : name
+    }
+
+    /// Claude Code worktrees live in <repo>/.claude/worktrees/<name>.
+    static func claudeWorktree(_ path: String) -> (repo: String, name: String)? {
+        guard let range = path.range(of: "/.claude/worktrees/") else { return nil }
+        return (String(path[..<range.lowerBound]), path[range.upperBound...].split(separator: "/").first.map(String.init) ?? "")
+    }
+
+    /// The repository a folder is a worktree of, nil if it isn't one. A worktree made with `git worktree add` can be
+    /// anywhere; its .git is a file naming <repo>/.git/worktrees/<name>. Read here rather than in the app: the hook
+    /// runs on behalf of Claude Code, which has the folder open already.
+    static func repository(of folder: String) -> String? {
+        if let tree = claudeWorktree(folder) { return tree.repo }
+        guard !folder.isEmpty, let link = try? String(contentsOfFile: folder + "/.git", encoding: .utf8),
+              link.hasPrefix("gitdir:") else { return nil }
+        let target = link.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = URL(fileURLWithPath: target, relativeTo: URL(fileURLWithPath: folder, isDirectory: true)).standardized.path
+        guard let range = path.range(of: "/worktrees/", options: .backwards) else { return nil }   // a submodule
+        let store = String(path[..<range.lowerBound]) as NSString
+        return store.lastPathComponent.hasPrefix(".") ? store.deletingLastPathComponent : store as String   // .git, or a bare repository
     }
 
     static func describe(_ tool: String, _ input: [String: Any]?) -> String {

@@ -53,7 +53,6 @@
 "Sound when done" = "完成時的聲音";
 "No sessions" = "暫無工作階段";
 "Lights up when Claude Code starts working" = "Claude Code 開始工作就會亮燈";
-"Watchlamp: no Claude Code session detected yet" = "Watchlamp：尚未偵測到 Claude Code 工作階段";
 "Running in %@ · click to switch to it" = "在 %@ 中執行 · 按一下切換過去";
 "Watchlamp: no sessions" = "Watchlamp：暫無工作階段";
 "Watchlamp: %ld working, %ld waiting for you, %ld sessions in total" = "Watchlamp：%ld 個執行中，%ld 個等你操作，共 %ld 個工作階段";
@@ -67,7 +66,11 @@
 "Lamps only" = "只顯示燈";
 "Colors" = "配色";
 "Show what it's doing" = "顯示正在做什麼";
-"Hide “%@”" = "隱藏「%@」";
+"Hide session “%@”" = "隱藏工作階段「%@」";
+"Hide project “%@”" = "隱藏專案「%@」";
+"Session %ld" = "工作階段 %ld";
+"%ld sessions" = "%ld 個工作階段";
+"+ %ld hidden" = "另有 %ld 個工作階段已隱藏";
 "Lamps to show" = "顯示哪些燈";
 "Show all" = "全部顯示";
 "All lamps hidden" = "燈都已隱藏";

@@ -65,12 +65,44 @@ extension Tools {
         let now = Date().timeIntervalSince1970
         let records = Store.loadAll().sorted { $0.started < $1.started }
         if records.isEmpty { print("暂无会话（\(Paths.sessions.path)）") }
+        var keys: [String] = []
+        for key in records.map(Project.key) where !keys.contains(key) { keys.append(key) }
+        func list(_ name: String) -> Set<String> {   // HIDE_PROJECTS, HIDE_SESSIONS: comma separated
+            Set(ProcessInfo.processInfo.environment[name]?.components(separatedBy: ",") ?? [])
+        }
+        let hidden = Hidden(projects: list("HIDE_PROJECTS"), sessions: list("HIDE_SESSIONS"))
+        for lamp in Project.lamps(records, keys: keys, hidden: hidden, now: now, yourTurn: false) {
+            print("● \(lamp.label) [\(lamp.state.rawValue)] " + lamp.lights.map { "\($0.name):\($0.state.rawValue)" }.joined(separator: ", ")
+                  + (lamp.hidden > 0 ? " +\(lamp.hidden) hidden" : ""))
+        }
         for r in records {
             let alive = r.pid.map { Proc.alive($0) ? "pid \($0)" : "pid \($0) 已退出" } ?? "无 pid"
             print("[\(r.state.rawValue)] \(r.project)  \(Format.status(r, now: now))  \(Format.detail(r, now: now))")
             print("    \(r.cwd) · \(alive) · \(r.hostBundle ?? "?") · 最后事件 \(r.lastEvent) \(Format.ago(now - r.updated))")
             if !r.pending.isEmpty { print("    等待中: " + r.pending.map { "\($0.key)(\($0.agent))" }.joined(separator: ", ")) }
         }
+    }
+
+    /// `count` sessions in the second sample's project: its own, which waits for you, and others at work or done.
+    private static func addSessions(_ count: Int, to records: inout [SessionRecord], now: Double) {
+        guard count > 1, var base = records.first(where: { $0.sessionId == "sample-2" }) else { return }
+        base.title = L("Install dependencies")
+        records.removeAll { $0.sessionId == base.sessionId }
+        let place = min(1, records.count)
+        var members = [base]
+        for i in 1..<count {
+            var r = SessionRecord(sessionId: "sample-2-\(i)", now: now - 3600 - Double(i))
+            (r.project, r.cwd) = (base.project, base.cwd)
+            if i % 2 == 1 {
+                r.beginTurn(now - 131)
+                r.title = L("Run the unit tests and report coverage")
+            } else {
+                (r.lastTurnSeconds, r.finishedAt, r.title) = (312, now - 420, L("Project docs"))
+            }
+            r.recompute(now)
+            members.insert(r, at: i == 1 ? 0 : members.count)
+        }
+        records.insert(contentsOf: members, at: place)
     }
 
     /// Renders the board offscreen to a PNG, for checking layouts without screen recording.
@@ -83,11 +115,11 @@ extension Tools {
                         lampsOnly: ProcessInfo.processInfo.environment["LAMPS_ONLY"] != nil)
         let only = ProcessInfo.processInfo.environment["SAMPLES"].map { Set($0.compactMap { $0.wholeNumberValue }) }
         let samples = sampleRecords(now: now, pid: nil).enumerated().filter { only?.contains($0.offset + 1) ?? true }.map(\.element)
-        let items = samples.map { r in
-            LampItem(id: r.sessionId, label: r.project, state: r.state,
-                     status: Format.status(r, now: now, yourTurn: look.palette.idleLit),
-                     detail: Format.detail(r, now: now), tooltip: "", record: r, glyph: Format.glyph(r))
-        }
+        var records = samples
+        addSessions(ProcessInfo.processInfo.environment["SESSIONS"].flatMap(Int.init) ?? 1, to: &records, now: now)
+        var keys: [String] = []
+        for key in records.map(Project.key) where !keys.contains(key) { keys.append(key) }
+        let items = Project.lamps(records, keys: keys, hidden: Hidden(), now: now, yourTurn: look.palette.idleLit)
         let board = BoardView(frame: .zero)
         board.update(items, look: look, scale: 2)
         let box = board.preferredSize

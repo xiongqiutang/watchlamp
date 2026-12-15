@@ -53,7 +53,6 @@
 "Sound when done" = "完了したときの音";
 "No sessions" = "セッションなし";
 "Lights up when Claude Code starts working" = "Claude Code が動き出すと点灯します";
-"Watchlamp: no Claude Code session detected yet" = "Watchlamp：Claude Code のセッションはまだ見つかっていません";
 "Running in %@ · click to switch to it" = "%@ で実行中 · クリックで切り替え";
 "Watchlamp: no sessions" = "Watchlamp：セッションなし";
 "Watchlamp: %ld working, %ld waiting for you, %ld sessions in total" = "Watchlamp：実行中 %ld・操作待ち %ld・合計 %ld セッション";
@@ -67,7 +66,11 @@
 "Lamps only" = "ランプのみ";
 "Colors" = "配色";
 "Show what it's doing" = "作業内容を表示";
-"Hide “%@”" = "「%@」を隠す";
+"Hide session “%@”" = "セッション「%@」を隠す";
+"Hide project “%@”" = "プロジェクト「%@」を隠す";
+"Session %ld" = "セッション %ld";
+"%ld sessions" = "%ld 個のセッション";
+"+ %ld hidden" = "ほか %ld 個は非表示";
 "Lamps to show" = "表示するランプ";
 "Show all" = "すべて表示";
 "All lamps hidden" = "すべてのランプを非表示中";

@@ -53,7 +53,6 @@
 "Sound when done" = "Sonido al terminar";
 "No sessions" = "Sin sesiones";
 "Lights up when Claude Code starts working" = "Se enciende cuando Claude Code empieza a trabajar";
-"Watchlamp: no Claude Code session detected yet" = "Watchlamp: aún no se detectó ninguna sesión de Claude Code";
 "Running in %@ · click to switch to it" = "Se ejecuta en %@ · haz clic para cambiar";
 "Watchlamp: no sessions" = "Watchlamp: sin sesiones";
 "Watchlamp: %ld working, %ld waiting for you, %ld sessions in total" = "Watchlamp: %ld en curso, %ld te esperan, %ld sesiones en total";
@@ -67,7 +66,11 @@
 "Lamps only" = "Solo lámparas";
 "Colors" = "Colores";
 "Show what it's doing" = "Mostrar qué está haciendo";
-"Hide “%@”" = "Ocultar «%@»";
+"Hide session “%@”" = "Ocultar la sesión «%@»";
+"Hide project “%@”" = "Ocultar el proyecto «%@»";
+"Session %ld" = "Sesión %ld";
+"%ld sessions" = "%ld sesiones";
+"+ %ld hidden" = "Ocultas: %ld";
 "Lamps to show" = "Lámparas visibles";
 "Show all" = "Mostrar todas";
 "All lamps hidden" = "Todas las lámparas ocultas";

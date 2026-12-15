@@ -53,7 +53,6 @@
 "Sound when done" = "완료됐을 때 소리";
 "No sessions" = "세션 없음";
 "Lights up when Claude Code starts working" = "Claude Code가 작업을 시작하면 켜집니다";
-"Watchlamp: no Claude Code session detected yet" = "Watchlamp: 아직 Claude Code 세션이 감지되지 않았습니다";
 "Running in %@ · click to switch to it" = "%@에서 실행 중 · 클릭하면 전환";
 "Watchlamp: no sessions" = "Watchlamp: 세션 없음";
 "Watchlamp: %ld working, %ld waiting for you, %ld sessions in total" = "Watchlamp: 실행 중 %ld개, 확인 필요 %ld개, 총 %ld개 세션";
@@ -67,7 +66,11 @@
 "Lamps only" = "램프만";
 "Colors" = "색상";
 "Show what it's doing" = "작업 내용 표시";
-"Hide “%@”" = "‘%@’ 숨기기";
+"Hide session “%@”" = "세션 “%@” 숨기기";
+"Hide project “%@”" = "프로젝트 “%@” 숨기기";
+"Session %ld" = "세션 %ld";
+"%ld sessions" = "세션 %ld개";
+"+ %ld hidden" = "외 %ld개 숨김";
 "Lamps to show" = "표시할 램프";
 "Show all" = "모두 표시";
 "All lamps hidden" = "모든 램프가 숨겨짐";

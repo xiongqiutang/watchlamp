@@ -21,6 +21,8 @@ struct SessionRecord: Codable {
     var sessionId: String
     var project = ""
     var cwd = ""
+    /// The repository `cwd` is a git worktree of, if it is one: its sessions belong to that project.
+    var repo: String?
     var title: String?
     var hostBundle: String?
     var pid: Int32?
@@ -59,6 +61,7 @@ struct SessionRecord: Codable {
         sessionId = try c.decode(String.self, forKey: .sessionId)
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         cwd = try c.decodeIfPresent(String.self, forKey: .cwd) ?? ""
+        repo = try c.decodeIfPresent(String.self, forKey: .repo)
         title = try c.decodeIfPresent(String.self, forKey: .title)
         hostBundle = try c.decodeIfPresent(String.self, forKey: .hostBundle)
         pid = try c.decodeIfPresent(Int32.self, forKey: .pid)

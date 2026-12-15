@@ -110,6 +110,12 @@ final class Prefs {
         get { defaults.stringArray(forKey: "hiddenProjects") ?? [] }
         set { defaults.set(newValue, forKey: "hiddenProjects") }
     }
+    /// Single sessions hidden the same way, by id: a hidden one stays hidden when it is resumed. The oldest are forgotten.
+    var hiddenSessions: [String] {
+        get { defaults.stringArray(forKey: "hiddenSessions") ?? [] }
+        set { defaults.set(Array(newValue.suffix(200)), forKey: "hiddenSessions") }
+    }
+    var hidden: Hidden { Hidden(projects: Set(hiddenProjects), sessions: Set(hiddenSessions)) }
     var hideWhenEmpty: Bool {
         get { defaults.bool(forKey: "hideWhenEmpty") }
         set { defaults.set(newValue, forKey: "hideWhenEmpty") }
@@ -287,6 +293,8 @@ enum Anim {
         fade.repeatCount = .infinity
         fade.timingFunction = CAMediaTimingFunction(name: ease)
         fade.preferredFrameRateRange = frameRate
+        // In step with every other fade of the same pace, whenever each began: two waiting lamps blink as one.
+        fade.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: duration * 2)
         layer.add(fade, forKey: "pulse")
     }
 

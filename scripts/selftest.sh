@@ -95,6 +95,22 @@ stop_with "$(bg subagent '' 'Review the diff'),$(bg shell 'make' 'Build the app'
                                                               expect "an agent and a build" working "@background:2"
 stop_with "$(bg 'memory save' '' 'Save memories')";            expect "Claude Code housekeeping" idle
 
+# A git worktree's sessions belong to its repository: Claude Code's own (by path) and any made with git (by its .git).
+repo_of() {  # repo_of <folder>: the repo recorded for a session started there
+  printf '{"session_id":"tree","hook_event_name":"SessionStart","source":"startup","cwd":"%s","transcript_path":"/p/%s/t.jsonl"}' \
+    "$1" "$(sed 's/[^A-Za-z0-9]/-/g' <<< "$1")" | "$BIN" hook
+  jq -r '.repo // "none"' "$WATCHLAMP_DIR/sessions/tree.json"; rm -f "$WATCHLAMP_DIR/sessions/tree.json"
+}
+same() { [[ "$2" == "$3" ]] && printf '  ok    %-44s %s\n' "$1" "${2##*/}" || { printf '  FAIL  %-44s got %s, want %s\n' "$1" "$2" "$3"; fails=$((fails + 1)); }; }
+R="$(cd "$WATCHLAMP_DIR" && pwd -P)/code"; mkdir -p "$R"
+git init -q "$R/app" && git -C "$R/app" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+git -C "$R/app" worktree add -q "$R/app-fix" && git clone -q --bare "$R/app" "$R/bare/.bare" && git -C "$R/bare/.bare" worktree add -q "$R/bare/fix" -b fix2
+same "a repository" "$(repo_of "$R/app")" none
+same "a git worktree beside it" "$(repo_of "$R/app-fix")" "$R/app"
+same "a worktree of a bare repository" "$(repo_of "$R/bare/fix")" "$R/bare"
+same "a Claude Code worktree" "$(repo_of /x/shop/.claude/worktrees/tidy-fox)" /x/shop
+same "no repository" "$(repo_of /tmp/plain)" none
+
 send SessionEnd '"reason":"exit"'
 [[ ! -e "$FILE" ]] && echo "  ok    session end removes the lamp" || { echo "  FAIL  session end"; fails=$((fails + 1)); }
 

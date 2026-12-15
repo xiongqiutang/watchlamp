@@ -69,8 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let chime = Chime()
     private var statusItem: NSStatusItem?
     private var timer: Timer?
-    private var sessions: [SessionRecord] = []      // the ones with a lamp: every session but the hidden projects'
-    private var allSessions: [SessionRecord] = []
+    private var sessions: [SessionRecord] = []      // the ones with a light: every session but the hidden ones
+    private var allSessions: [SessionRecord] = []   // oldest first
+    private var projects: [String] = []             // in the order their lamps stand: first come, first
     private var lastMaintenance = 0.0
     private var iconKey = ""
     private var appNames: [String: String] = [:]
@@ -95,9 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Updates.listenIfNoticePending()
         lastUpdateCheck = Date().timeIntervalSince1970 - 3600 + 30   // the first update check half a minute after launch
         board.onClick = { [weak self] record in self?.reveal(record) }
-        board.onMenu = { [weak self] event, view, record in
+        board.onMenu = { [weak self] event, view, lamp, light in
             guard let self else { return }
-            NSMenu.popUpContextMenu(self.makeMenu(for: record), with: event, for: view)
+            NSMenu.popUpContextMenu(self.makeMenu(for: lamp, light), with: event, for: view)
         }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -223,9 +224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         list.sort { ($0.started, $0.sessionId) < ($1.started, $1.sessionId) }
         allSessions = list
-        // A hidden project's sessions are left out of everything below: no lamp, no sound, no screen glow.
-        let hidden = Set(prefs.hiddenProjects)
-        sessions = list.filter { !hidden.contains(Self.projectKey($0)) }
+        // A lamp keeps its place while its project has any session.
+        var present: [String] = []
+        for key in list.map(Project.key) where !present.contains(key) { present.append(key) }
+        projects = projects.filter(present.contains) + present.filter { !projects.contains($0) }
+        // Hidden sessions are left out of everything below: no light, no sound, no screen glow.
+        let hidden = prefs.hidden
+        sessions = list.filter { !hidden.contains($0) }
         chime.update(sessions, now: now, prefs: prefs)
 
         board.update(items(now: now), look: prefs.look)
@@ -284,39 +289,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return kept
     }
 
-    /// What hiding a lamp hides: its project, so the project's later sessions stay hidden too.
-    static func projectKey(_ r: SessionRecord) -> String { r.cwd.isEmpty ? r.project : r.cwd }
-
     private func items(now: Double) -> [LampItem] {
         // Every lamp hidden: one dark lamp stays, so the board can still be right-clicked to bring them back.
         if sessions.isEmpty && !allSessions.isEmpty {
-            return [LampItem(id: "hidden", label: "Claude", state: .idle, status: L("All lamps hidden"),
-                             detail: L("Right-click to choose which lamps to show"),
-                             tooltip: L("Right-click to choose which lamps to show"), record: nil, dark: true)]
+            return [LampItem(id: "hidden", label: "Claude", status: L("All lamps hidden"),
+                             detail: L("Right-click to choose which lamps to show"))]
         }
         guard !sessions.isEmpty else {
-            return [LampItem(id: "none", label: "Claude", state: .idle, status: L("No sessions"),
+            return [LampItem(id: "none", label: "Claude", status: L("No sessions"),
                              detail: connection == .connected ? L("Lights up when Claude Code starts working")
-                                 : L("Not connected to Claude Code yet. Right-click to connect."),
-                             tooltip: L("Watchlamp: no Claude Code session detected yet"), record: nil, dark: true)]
+                                 : L("Not connected to Claude Code yet. Right-click to connect."))]
         }
-        var totals: [String: Int] = [:]
-        for s in sessions { totals[s.project, default: 0] += 1 }
-        var seen: [String: Int] = [:]
-        return sessions.map { r in
-            var label = r.project.isEmpty ? "Claude" : r.project
-            if totals[r.project, default: 0] > 1 {
-                seen[r.project, default: 0] += 1
-                label += " #\(seen[r.project, default: 0])"
-            }
-            var tip = [r.cwd]
-            if let title = r.title, !title.isEmpty { tip.append(title) }
-            if let app = appName(r.hostBundle) { tip.append(L("Running in %@ · click to switch to it", app)) }
-            return LampItem(id: r.sessionId, label: label, state: r.state,
-                            status: Format.status(r, now: now, yourTurn: prefs.palette.idleLit),
-                            detail: Format.detail(r, now: now), tooltip: tip.joined(separator: "\n"), record: r,
-                            glyph: Format.glyph(r))
-        }
+        return Project.lamps(allSessions, keys: projects, hidden: prefs.hidden, now: now, yourTurn: prefs.palette.idleLit)
+    }
+
+    private func tooltip(_ r: SessionRecord) -> String {
+        var lines = [r.cwd]
+        if let title = r.title, !title.isEmpty { lines.append(title) }
+        if let app = appName(r.hostBundle) { lines.append(L("Running in %@ · click to switch to it", app)) }
+        return lines.joined(separator: "\n")
     }
 
     private func aggregate() -> LightState? {
@@ -471,33 +462,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fill(menu)
     }
 
-    /// `record`: the lamp that was right-clicked, if any; its project can be hidden from the top of the menu.
-    private func makeMenu(for record: SessionRecord? = nil) -> NSMenu {
+    /// `lamp`, `light`: the project and the session that were right-clicked, if any; the top of the menu can hide them.
+    private func makeMenu(for lamp: LampItem? = nil, _ light: Light? = nil) -> NSMenu {
         let menu = NSMenu()
-        fill(menu, lamp: record)
+        fill(menu, lamp: lamp, light: light)
         return menu
     }
 
-    private func fill(_ menu: NSMenu, lamp: SessionRecord? = nil) {
+    private func fill(_ menu: NSMenu, lamp: LampItem? = nil, light: Light? = nil) {
         menu.autoenablesItems = false
         let now = Date().timeIntervalSince1970
         menu.addItem(ActionItem("Watchlamp", enabled: false))
-        if let lamp {
-            let key = Self.projectKey(lamp)
-            menu.addItem(ActionItem(L("Hide “%@”", lamp.project.isEmpty ? "Claude" : lamp.project)) { [weak self] in
-                self?.change { $0.hiddenProjects.append(key) }
+        if let lamp, !lamp.dark {
+            if let light {
+                menu.addItem(ActionItem(L("Hide session “%@”", Hook.clip(light.name))) { [weak self] in
+                    self?.change { $0.hiddenSessions.append(light.id) }
+                })
+            }
+            menu.addItem(ActionItem(L("Hide project “%@”", Project.name(lamp.id))) { [weak self] in
+                self?.change { $0.hiddenProjects.append(lamp.id) }
             })
+            menu.addItem(.separator())
         }
         if connection != .connected {
             menu.addItem(ActionItem(L("Connect to Claude Code")) { [weak self] in self?.connectNow() })
         }
         if sessions.isEmpty { menu.addItem(ActionItem(L("No Claude Code sessions"), enabled: false)) }
-        for item in items(now: now) {
-            guard let record = item.record else { continue }
-            let entry = ActionItem("\(item.label)　\(item.status)") { [weak self] in self?.reveal(record) }
-            entry.image = dot(item.state)
-            entry.toolTip = item.tooltip
-            menu.addItem(entry)
+        for lamp in items(now: now) {
+            guard let lead = lamp.lead else { continue }
+            func entry(_ name: String, _ light: Light, indent: Int = 0) {
+                let entry = ActionItem("\(name)　\(light.status)") { [weak self] in self?.reveal(light.record) }
+                entry.image = dot(light.state)
+                entry.toolTip = tooltip(light.record)
+                entry.indentationLevel = indent
+                menu.addItem(entry)
+            }
+            entry(lamp.label, lead)
+            if lamp.lights.count > 1 { lamp.lights.forEach { entry(Hook.clip($0.name), $0, indent: 1) } }
         }
         menu.addItem(.separator())
 
@@ -572,29 +573,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// One entry per project: those with a session now, and the hidden ones (so they can be shown again even when
-    /// nothing runs there). Ticked means it has a lamp.
+    /// nothing runs there). Under a project with several sessions, or a hidden one, each of them. Ticked means shown.
     private func lampsToShow() -> NSMenuItem {
-        let hidden = prefs.hiddenProjects
-        var keys: [String] = []
-        for key in allSessions.map(Self.projectKey) + hidden where !keys.contains(key) { keys.append(key) }
-        func name(_ key: String) -> String {
-            allSessions.first { Self.projectKey($0) == key }?.project ?? Hook.projectName(key)
+        let hidden = prefs.hidden, sessions = Dictionary(grouping: allSessions, by: Project.key)
+        // A worktree hidden by its own folder is listed as a session of its repository while one runs in it.
+        let folders = Set(allSessions.map(\.cwd))
+        let others = prefs.hiddenProjects.filter { sessions[$0] == nil && !folders.contains($0) }
+        let keys = (Array(sessions.keys) + others).sorted {
+            Project.name($0).localizedStandardCompare(Project.name($1)) == .orderedAscending
         }
-        var entries: [NSMenuItem] = keys.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }.map { key in
-            let entry = ActionItem(name(key), checked: !hidden.contains(key)) { [weak self] in
+        var entries: [NSMenuItem] = []
+        for key in keys {
+            let members = sessions[key, default: []], shown = members.filter { !hidden.contains($0) }
+            let project = ActionItem(Project.name(key), checked: !shown.isEmpty) { [weak self] in
                 self?.change { prefs in
-                    if prefs.hiddenProjects.contains(key) { prefs.hiddenProjects.removeAll { $0 == key } }
-                    else { prefs.hiddenProjects.append(key) }
+                    if !shown.isEmpty {
+                        prefs.hiddenProjects.append(key)
+                    } else {
+                        prefs.hiddenProjects.removeAll { $0 == key }
+                        // Its sessions were all hidden one by one: show them all.
+                        let hidden = prefs.hidden
+                        if members.allSatisfy(hidden.contains) { Self.show(members, prefs) }
+                    }
                 }
             }
-            entry.toolTip = key
-            return entry
+            project.toolTip = key
+            entries.append(project)
+            let off = hidden.projects.contains(key)
+            guard members.count > 1 || (shown.isEmpty && !off && !members.isEmpty) else { continue }
+            for member in members {
+                let on = !hidden.contains(member)
+                let entry = ActionItem(Hook.clip(Project.sessionName(member, in: members)), checked: on, enabled: !off) { [weak self] in
+                    self?.change { prefs in
+                        if on { prefs.hiddenSessions.append(member.sessionId) } else { Self.show([member], prefs) }
+                    }
+                }
+                entry.indentationLevel = 1
+                entry.toolTip = tooltip(member)
+                entries.append(entry)
+            }
         }
         if entries.isEmpty { entries.append(ActionItem(L("No Claude Code sessions"), enabled: false)) }
-        entries += [.separator(), ActionItem(L("Show all"), enabled: !hidden.isEmpty) { [weak self] in
-            self?.change { $0.hiddenProjects = [] }
+        let any = !hidden.projects.isEmpty || allSessions.contains(where: hidden.contains)
+        entries += [.separator(), ActionItem(L("Show all"), enabled: any) { [weak self] in
+            self?.change {
+                $0.hiddenProjects = []
+                $0.hiddenSessions = []
+            }
         }]
         return submenu(L("Lamps to show"), entries)
+    }
+
+    private static func show(_ members: [SessionRecord], _ prefs: Prefs) {
+        prefs.hiddenSessions.removeAll { id in members.contains { $0.sessionId == id } }
+        prefs.hiddenProjects.removeAll { folder in members.contains { $0.cwd == folder } }
     }
 
     /// Picking a sound plays it.

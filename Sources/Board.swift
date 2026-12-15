@@ -1,18 +1,5 @@
 import AppKit
 
-/// What one lamp on the board displays.
-struct LampItem {
-    let id: String
-    let label: String
-    let state: LightState
-    let status: String
-    let detail: String
-    let tooltip: String
-    let record: SessionRecord?
-    var glyph: String?
-    var dark = false
-}
-
 /// Layout numbers. Rects use bottom-left-origin layer coordinates.
 ///
 /// Every length is a fixed multiple of one of two units, so the board keeps the same proportions at every
@@ -60,7 +47,7 @@ struct Metrics {
     var cornerRadius: CGFloat { lampsOnly ? topPad + d / 2 : u * 1.33 }
 
     /// A row holds at most four lamps (eight without their text), and only as many as fit on the screen; more
-    /// sessions wrap onto new rows.
+    /// projects wrap onto new rows.
     func columns(_ count: Int) -> Int {
         guard !vertical else { return 1 }
         let fitting = Int((maxWidth - leftPad - rightPad + columnSpacing) / (cellWidth + columnSpacing))
@@ -83,20 +70,22 @@ struct Metrics {
     }
 }
 
-/// One lamp and its labels.
+/// One lamp and its labels: a project. With one session it is a single lens; with several, a dark dish holding a small
+/// lens for each, while the light around the lamp follows the session that needs you most.
 @MainActor
 final class LampCell {
     // Soft light around the lamp: breathes while Claude works, blinks when it needs you.
     private let glow = CALayer()
     private let bloom = CAGradientLayer()
     private let halo = CALayer()
-    // The lamp itself: metal bezel, glass lens, highlight and state glyph.
+    // The lamp itself: metal bezel, dish, and the lenses.
     private let lamp = CALayer()
     private let bezel = CAGradientLayer()
-    private let glass = CAGradientLayer()
-    private let shine = CAGradientLayer()
-    private let rim = CAShapeLayer()
-    private let glyph = CALayer()
+    private let dish = CAGradientLayer()
+    private let more = CATextLayer()   // how many sessions did not fit, in the middle
+    private var lenses: [(id: String, lens: Lens)] = []
+    private var arrangement = ""
+    private var project = ""
     // A comet circling the bezel while Claude works.
     private let spinner = CAGradientLayer()
     private let spinnerRing = CAShapeLayer()
@@ -127,23 +116,16 @@ final class LampCell {
         bezel.colors = [NSColor(white: 0.32, alpha: 1).cgColor, NSColor(white: 0.1, alpha: 1).cgColor]
         bezel.startPoint = CGPoint(x: 0.5, y: 1)
         bezel.endPoint = CGPoint(x: 0.5, y: 0)
-        glass.type = .radial
-        glass.startPoint = CGPoint(x: 0.5, y: 0.62)
-        glass.endPoint = CGPoint(x: 1.12, y: 1.24)
-        glass.locations = [0, 0.55, 1]
-        glass.masksToBounds = true
-        shine.type = .radial
-        shine.startPoint = CGPoint(x: 0.4, y: 0.8)
-        shine.endPoint = CGPoint(x: 0.9, y: 1.3)
-        shine.colors = [NSColor(white: 1, alpha: 0.45).cgColor, NSColor(white: 1, alpha: 0).cgColor]
-        shine.masksToBounds = true
-        rim.fillColor = nil
-        rim.strokeColor = NSColor(white: 0, alpha: 0.45).cgColor
-        glyph.contentsGravity = .resizeAspect
-        for sub in [bezel, glass, shine, rim, glyph] as [CALayer] { lamp.addSublayer(sub) }
+        dish.type = .radial
+        dish.startPoint = CGPoint(x: 0.5, y: 0.76)
+        dish.endPoint = CGPoint(x: 1.2, y: 1.46)
+        dish.colors = [NSColor(white: 0.035, alpha: 1).cgColor, NSColor(white: 0.1, alpha: 1).cgColor, NSColor(white: 0.16, alpha: 1).cgColor]
+        dish.locations = [0, 0.75, 1]
+        more.alignmentMode = .center
+        more.zPosition = 1
+        for sub in [bezel, dish, more] as [CALayer] { lamp.addSublayer(sub) }
         // Static between state changes: cache as bitmaps so the pulses are cheap fades.
         glow.shouldRasterize = true
-        lamp.shouldRasterize = true
 
         spinner.type = .conic
         spinner.startPoint = CGPoint(x: 0.5, y: 0.5)
@@ -187,13 +169,8 @@ final class LampCell {
         lamp.frame = frame
         bezel.frame = bounds
         bezel.cornerRadius = d / 2
-        for layer in [glass, shine] {
-            layer.frame = lens
-            layer.cornerRadius = lens.width / 2
-        }
-        rim.frame = bounds
-        rim.lineWidth = max(1, d * 0.012)
-        rim.path = CGPath(ellipseIn: lens.insetBy(dx: rim.lineWidth / 2, dy: rim.lineWidth / 2), transform: nil)
+        dish.frame = lens
+        dish.cornerRadius = lens.width / 2
 
         spinner.frame = frame
         spinnerRing.frame = bounds
@@ -218,11 +195,59 @@ final class LampCell {
         textKeys = ["", "", ""]
     }
 
+    /// The lamp itself, in the board's coordinates.
+    var frame: CGRect { lamp.frame }
+
+    /// The session whose small lamp is at this point of the board, as an index into the item's lights; in a lamp with
+    /// one session it is that one everywhere.
+    func light(at point: CGPoint, of item: LampItem) -> Int? {
+        if item.lights.count == 1 { return 0 }
+        let p = CGPoint(x: point.x - lamp.frame.minX, y: point.y - lamp.frame.minY)
+        let hit = lenses.first { hypot(p.x - $0.lens.frame.midX, p.y - $0.lens.frame.midY) <= $0.lens.frame.width / 2 + 1 }
+        return hit.flatMap { hit in item.lights.firstIndex { $0.id == hit.id } }
+    }
+
+    /// Puts a lens in place for each session. When one starts or ends the others glide to their new places.
+    private func arrange(_ item: LampItem, scale: CGFloat) {
+        var lights = item.lights
+        if lights.count > 7 {   // the six that need you most, and the number of the rest in the middle
+            func rank(_ light: Light) -> Int { light.state == .waiting ? 0 : light.state == .working ? 1 : 2 }
+            let first = Set(lights.sorted { (rank($0), $0.record.started) < (rank($1), $1.record.started) }.prefix(6).map(\.id))
+            lights.removeAll { !first.contains($0.id) }
+        }
+        let rest = item.lights.count - lights.count, ids = item.dark ? ["none"] : lights.map(\.id)
+        let key = ids.joined(separator: "|") + "+\(rest)"
+        guard key != arrangement else { return }
+        let d = metrics.d, font = Fonts.rounded(d * 0.17, .bold)
+        let animated = !arrangement.isEmpty && project == item.id && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        arrangement = key
+        project = item.id
+        styleKey = ""
+        var old = Dictionary(uniqueKeysWithValues: lenses.map { ($0.id, $0.lens) })
+        let places = Lens.places(ids.count, bezel: metrics.bezel / d)
+        lenses = zip(ids, places).map { id, place in
+            let lens = old.removeValue(forKey: id) ?? Lens()
+            if lens.layer.superlayer == nil { lamp.addSublayer(lens.layer) }
+            lens.place(CGRect(x: place.minX * d, y: place.minY * d, width: place.width * d, height: place.height * d),
+                       whole: ids.count == 1, lampSize: d, animated: animated)
+            return (id, lens)
+        }
+        old.values.forEach { $0.layer.removeFromSuperlayer() }
+        dish.isHidden = ids.count == 1
+        more.isHidden = rest == 0
+        more.contentsScale = scale
+        more.string = NSAttributedString(string: "+\(rest)", attributes: [.font: font, .foregroundColor: NSColor(white: 0.93, alpha: 1)])
+        let line = ceil(d * 0.17 * 1.3)
+        more.frame = CGRect(x: 0, y: (d - line) / 2, width: d, height: line)
+    }
+
     func show(_ item: LampItem, palette: Palette, scale: CGFloat) {
         let m = metrics
         let lit = palette.lit(item.state) && !item.dark
         let color = palette.color(item.state)
-        let key = "\(item.state.rawValue)|\(palette.id)|\(lit)|\(item.glyph ?? "")|\(scale)"
+        arrange(item, scale: scale)
+        for (id, lens) in lenses { lens.show(item.lights.first { $0.id == id }, palette: palette, scale: scale) }
+        let key = "\(item.state.rawValue)|\(palette.id)|\(lit)|\(scale)"
         if key != styleKey {
             styleKey = key
             applyStyle(item, lit: lit, color: color, scale: scale)
@@ -270,8 +295,10 @@ final class LampCell {
 
     private func applyStyle(_ item: LampItem, lit: Bool, color: NSColor, scale: CGFloat) {
         let d = metrics.d
+        let whole = lenses.count == 1
         glow.rasterizationScale = scale
         lamp.rasterizationScale = scale
+        lamp.shouldRasterize = whole   // several lenses change one by one, and are cached one by one
         bloom.isHidden = !lit
         halo.isHidden = !lit
         if lit {
@@ -280,27 +307,8 @@ final class LampCell {
             halo.shadowColor = color.cgColor
             halo.shadowRadius = d * 0.16
             halo.shadowOpacity = 0.95
-            glass.colors = [color.mixed(0.55, with: .white).cgColor, color.cgColor, color.mixed(0.32, with: .black).cgColor]
-            shine.opacity = 1
-        } else {
-            glass.colors = [NSColor(white: 0.33, alpha: 1).cgColor, NSColor(white: 0.18, alpha: 1).cgColor,
-                            NSColor(white: 0.1, alpha: 1).cgColor]
-            shine.opacity = 0.45
         }
         pill.backgroundColor = (lit ? color.withAlphaComponent(0.2) : NSColor(white: 1, alpha: 0.08)).cgColor
-
-        // Dark glyph on bright lenses (yellow), white on the rest.
-        let ink = !lit ? NSColor(white: 1, alpha: 0.3)
-            : color.luminance > 0.72 ? NSColor(white: 0, alpha: 0.55) : NSColor(white: 1, alpha: 0.95)
-        if let name = item.glyph, let image = Glyphs.image(name, pointSize: d * 0.3, color: ink, scale: scale) {
-            let w = CGFloat(image.width) / scale, h = CGFloat(image.height) / scale
-            glyph.contents = image
-            glyph.contentsScale = scale
-            glyph.frame = CGRect(x: (d - w) / 2, y: (d - h) / 2, width: w, height: h)
-            glyph.isHidden = false
-        } else {
-            glyph.isHidden = true
-        }
 
         Anim.stop(glow)
         Anim.stop(lamp)
@@ -316,7 +324,7 @@ final class LampCell {
         }
         if lit && item.state == .waiting {
             Anim.fade(glow, to: 0, duration: 0.42, ease: .easeIn)
-            Anim.fade(lamp, to: 0.12, duration: 0.42, ease: .easeIn)
+            if whole { Anim.fade(lamp, to: 0.12, duration: 0.42, ease: .easeIn) }
         }
     }
 
@@ -345,11 +353,12 @@ final class LampCell {
     }
 }
 
-/// The floating board: one lamp per session. Drag to move, click a lamp to jump to its app, right-click for the menu.
+/// The floating board: one lamp per project. Drag to move, click a lamp to jump to its app (a small lamp: to that
+/// session's), right-click for the menu.
 @MainActor
 final class BoardView: NSView {
     var onClick: ((SessionRecord) -> Void)?
-    var onMenu: ((NSEvent, NSView, SessionRecord?) -> Void)?   // with the session whose lamp was right-clicked
+    var onMenu: ((NSEvent, NSView, LampItem?, Light?) -> Void)?   // with the project and the session that were right-clicked
     private(set) var preferredSize = NSSize(width: 200, height: 200)
 
     private let background = CAGradientLayer()
@@ -359,11 +368,9 @@ final class BoardView: NSView {
     private var structureKey = ""
     private var fitKey = ""
     private var fitWidth: CGFloat = 0
-    private var tooltipKey = ""
-    private var tooltipOwners: [NSString] = []
     private var look: Look?
-    private var hovered: Int?                    // the lamp under the mouse, named in hoverLabel (lamps only)
-    private lazy var hoverLabel = HoverLabel()
+    private var mouse: NSPoint?                  // where the mouse is while it is over the board
+    private lazy var hoverCard = HoverCard()
     private var mouseDownEvent: NSEvent?
     private var dragged = false
     private var dragStart = NSPoint.zero        // the mouse and the board's origin when the button went down
@@ -393,7 +400,7 @@ final class BoardView: NSView {
         if m.vertical && !m.lampsOnly {
             // Measuring text is the costly part of a refresh; redo it only when what it measures changes.
             let key = "\(m.d)|\(m.showDetail)|\(Lang.code ?? "")|" + newItems.map {
-                "\($0.label)\u{1}\($0.status.count)\u{1}\($0.record == nil ? $0.detail : "")"
+                "\($0.label)\u{1}\($0.status.count)\u{1}\($0.dark ? $0.detail : "")"
             }.joined(separator: "\u{2}")
             if key != fitKey {
                 fitKey = key
@@ -424,7 +431,6 @@ final class BoardView: NSView {
         items = newItems
         preferredSize = size
         self.look = look
-        updateTooltips()
         showHover()
     }
 
@@ -440,25 +446,19 @@ final class BoardView: NSView {
         let nameFont = Fonts.rounded(m.nameSize, .bold)
         let detailFont = NSFont.systemFont(ofSize: m.detailSize)
         let summary = L("Finished %@", L("%ld min ago", 59)) + " · " + L("Took %@", Format.clock(3599))
-        let lines = [summary] + items.filter { $0.record == nil }.map(\.detail)
+        let lines = [summary] + items.filter(\.dark).map(\.detail)
         return max(statuses.map { width($0, statusFont) + 2 + m.pillPadding * 2 }.max() ?? 0,
                    items.map { width($0.label, nameFont) + 6 }.max() ?? 0,
                    m.showDetail ? lines.map { width($0, detailFont) + 4 }.max() ?? 0 : 0)
     }
 
-    private func updateTooltips() {
-        let key = items.map(\.tooltip).joined(separator: "\u{1}") + structureKey
-        guard key != tooltipKey else { return }
-        tooltipKey = key
-        removeAllToolTips()
-        guard look?.lampsOnly != true else { return }
-        // An NSString owner answers with its own text; the view does not retain owners, so keep them.
-        tooltipOwners = items.map { $0.tooltip as NSString }
-        for (frame, owner) in zip(frames, tooltipOwners) { addToolTip(frame, owner: owner, userData: nil) }
+    /// The lamp at a point of the board, and the session in it.
+    private func hit(_ point: NSPoint) -> (index: Int, item: LampItem, light: Int?)? {
+        guard let i = frames.firstIndex(where: { $0.contains(point) }), i < items.count, i < cells.count else { return nil }
+        return (i, items[i], cells[i].light(at: point, of: items[i]))
     }
 
-    // MARK: Hover: with lamps only, the lamp under the mouse shows its project's name at once. A tooltip would wait, and
-    // macOS shows none at all while another app is in front, which for the board is always.
+    // MARK: Hover: the lamp under the mouse lists its project's sessions at once.
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -473,28 +473,23 @@ final class BoardView: NSView {
 
     private func hover(at event: NSEvent) {
         guard mouseDownEvent == nil else { return }   // not while the board is being dragged
-        let point = convert(event.locationInWindow, from: nil)
-        hover(frames.firstIndex { $0.contains(point) })
+        hover(convert(event.locationInWindow, from: nil))
     }
 
-    private func hover(_ index: Int?) {
-        hovered = index
+    private func hover(_ point: NSPoint?) {
+        mouse = point
         showHover()
     }
 
-    /// Shows (or follows, as the status ticks and the board moves) the name of the lamp under the mouse.
+    /// Shows (or follows, as the statuses tick and the board moves) the card for the lamp under the mouse.
     private func showHover() {
-        guard let i = hovered, i < items.count, i < frames.count, look?.lampsOnly == true, let window else {
-            hoverLabel.hide()
+        // The stand-in lamp already says it all when the board has text.
+        guard let mouse, let look, let window, let (index, item, light) = hit(mouse), !item.dark || look.lampsOnly else {
+            hoverCard.hide()
             return
         }
-        let item = items[i]
-        var color = NSColor(white: 0.66, alpha: 1)
-        if let palette = look?.palette, palette.lit(item.state) && !item.dark {
-            color = palette.color(item.state).mixed(0.3, with: .white)
-        }
-        hoverLabel.show(name: item.label, status: item.status, color: color,
-                        over: window.convertToScreen(convert(frames[i], to: nil)), on: window.screen)
+        hoverCard.show(item, pointed: light, palette: look.palette, rtl: look.rtl,
+                       over: window.convertToScreen(convert(cells[index].frame, to: nil)), on: window.screen)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -519,79 +514,15 @@ final class BoardView: NSView {
     override func mouseUp(with event: NSEvent) {
         defer { mouseDownEvent = nil }
         guard !dragged else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        if let i = frames.firstIndex(where: { $0.contains(point) }), i < items.count, let record = items[i].record {
-            onClick?(record)
-        }
+        guard let (_, item, light) = hit(convert(event.locationInWindow, from: nil)) else { return }
+        // Beside the small lamps: the session that needs you most.
+        if let record = light.map({ item.lights[$0].record }) ?? item.lead?.record { onClick?(record) }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         hover(nil)
-        let point = convert(event.locationInWindow, from: nil)
-        let i = frames.firstIndex { $0.contains(point) }
-        onMenu?(event, self, i.flatMap { $0 < items.count ? items[$0].record : nil })
-    }
-}
-
-/// A small dark bubble just above a lamp with its project's name and status; the mouse goes through it.
-@MainActor
-final class HoverLabel {
-    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-    private let name = NSTextField(labelWithString: "")
-    private let status = NSTextField(labelWithString: "")
-    private let box = NSView()
-
-    init() {
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.ignoresMouseEvents = true
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // above the board
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        box.wantsLayer = true
-        box.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.94).cgColor
-        box.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
-        box.layer?.borderWidth = 1
-        name.font = Fonts.rounded(13, .bold)
-        name.textColor = NSColor(white: 0.97, alpha: 1)
-        status.font = Fonts.rounded(11.5, .semibold, monospacedDigits: true)
-        for label in [name, status] { label.alignment = .center; label.lineBreakMode = .byTruncatingTail }
-        let stack = NSStackView(views: [name, status])
-        stack.orientation = .vertical
-        stack.spacing = 1
-        stack.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 7, right: 12)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: box.leadingAnchor),
-                                     stack.trailingAnchor.constraint(equalTo: box.trailingAnchor),
-                                     stack.topAnchor.constraint(equalTo: box.topAnchor),
-                                     stack.bottomAnchor.constraint(equalTo: box.bottomAnchor),
-                                     name.widthAnchor.constraint(lessThanOrEqualToConstant: 320)])
-        panel.contentView = box
-    }
-
-    /// `lamp`: the lamp's frame on screen. Above it if there is room below the menu bar, otherwise below it.
-    func show(name text: String, status line: String, color: NSColor, over lamp: NSRect, on screen: NSScreen?) {
-        if name.stringValue != text { name.stringValue = text }
-        if status.stringValue != line { status.stringValue = line }
-        status.textColor = color
-        box.layoutSubtreeIfNeeded()
-        let size = box.fittingSize
-        box.layer?.cornerRadius = min(12, size.height / 2)
-        let room = screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .infinite, whole = screen?.frame ?? room
-        var origin = NSPoint(x: lamp.midX - size.width / 2, y: lamp.maxY + 6)
-        if origin.y + size.height > room.maxY { origin.y = lamp.minY - 6 - size.height }
-        origin.x = max(whole.minX + 4, min(origin.x, whole.maxX - size.width - 4))
-        let frame = NSRect(origin: origin, size: size)
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
-        if !panel.isVisible { panel.orderFrontRegardless() }
-    }
-
-    func hide() {
-        if panel.isVisible { panel.orderOut(nil) }
+        let found = hit(convert(event.locationInWindow, from: nil))
+        onMenu?(event, self, found?.item, found?.light.map { found!.item.lights[$0] })
     }
 }
 

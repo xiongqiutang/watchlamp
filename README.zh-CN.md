@@ -2,18 +2,24 @@
 
 [English](README.md) | 简体中文
 
-*A status light for Claude Code on macOS: one lamp per session, readable from across the room.*
+*A status light for Claude Code on macOS: a lamp for every project and a light for every session, readable from across the room.*
 
-适用于 Claude Code 的醒目提醒灯：在 Mac 屏幕上放一块悬浮灯板，每个 Claude Code 会话一盏灯，
-哪个项目在跑、哪个在等你，隔着半个房间也看得清。桌面版（Code 标签页）和终端里的 `claude` 都支持。
+适用于 Claude Code 的醒目提醒灯：在 Mac 屏幕上放一块悬浮灯板，每个项目一盏灯，
+哪个项目在跑、哪个在等你，隔着半个房间也看得清。一个项目里有几个会话，它的灯里就有几盏小灯。
+桌面版（Code 标签页）和终端里的 `claude` 都支持。
 
-![灯板截图：运行中、等你操作、已完成三种状态](screenshot.png)
+![灯板截图：三个项目，一个运行中，一个有三个会话、其中一个在等你，一个已完成](screenshot.zh-CN.png)
 
 | 灯（默认"经典"配色） | 含义 | 下面的文字 |
 |---|---|---|
 | 🟢 绿色，光晕呼吸，灯圈上有一道光在转 | 运行中 | 本轮已运行多久、正在做什么（如"命令 · 运行测试"） |
 | 🔴 红色 + ✋，快速闪烁 | 等你操作：授权确认、回答问题、确认计划；出错停下时显示 ❗ | 等了多久、等的是什么 |
 | ⚫ 熄灭 + ✓ | 空闲：这一轮做完了 | 多久前完成、用时多少 |
+
+**一个项目里有几个会话**时，它们收在同一盏灯里：最多七盏小灯，各亮各的颜色、各闪各的。
+大灯的光晕和下面的文字跟着最需要你的那个会话：先看等你操作的，再看运行中的，最后是已完成的。
+超过七个时，留下最需要你的六盏，中间的数字是其余几个。用 git worktree 开的会话归到原仓库的灯里，
+不管 worktree 是 Claude Code 建的还是你自己建的。
 
 另外可以让**屏幕边框发光**（所有屏幕一起亮，鼠标可以直接穿过去点）。默认只在"等你操作"时闪框，也可以改成运行中也亮。
 
@@ -24,14 +30,17 @@
 ## 使用
 
 - **移动**：直接拖灯板，放在主屏或扩展屏都行，也可以放到最下面程序坞那一排，位置会记住。也可以用菜单"把灯板移到"一键放到某块屏幕。
-- **点一下灯**：切换到这个会话所在的 app（Claude 桌面版、终端、VS Code……）。
-- **隐藏某盏灯**：右键点这盏灯，选菜单最上面的"隐藏“项目名”"。隐藏的项目不显示灯、不响提示音、屏幕边框也不会为它发光，
-  这个项目以后开的会话也一样隐藏。菜单里的"显示哪些灯"列出所有项目，打勾的才显示；勾上就能恢复，也可以点"全部显示"。
-  灯全部隐藏时，灯板上会留一盏熄灭的灯，方便右键调出菜单。
+- **鼠标移到灯上**：列出这个项目的所有会话，以及各自的标题、状态和用时。
+- **点一下灯**：切换到这个会话所在的 app（Claude 桌面版、终端、VS Code……）。灯里有几个会话时，点小灯去对应的会话，
+  点其他地方去最需要你的那个。
+- **隐藏一个会话或整个项目**：右键点它的灯，选菜单最上面的"隐藏会话“标题”"或"隐藏项目“名字”"。隐藏后不显示灯、
+  不响提示音、屏幕边框也不会为它发光，也不再影响所在项目的大灯。隐藏会话只对这一个有效；隐藏项目时，
+  这个项目以后开的会话也一样隐藏。菜单里的"显示哪些灯"列出所有项目和里面的会话，勾上就能恢复，也可以点"全部显示"。
+  全部隐藏时，灯板上会留一盏熄灭的灯，方便右键调出菜单。
 - **右键灯板**或点**菜单栏的小圆点**打开设置：
   - 灯的大小：小 / 中 / 大 / 特大 / 巨大 / 最大（离得远就选大一点）
   - 横排 / 竖排（横排一行最多 4 盏，多了自动换行）；**只显示灯**：只留下圆灯，放在一个小胶囊上，不显示名字和文字
-    （鼠标停在灯上能看到是哪个项目；一行最多 8 盏）
+    （一行最多 8 盏）
   - 配色：经典（运行绿、等你红）、轮到你（干活红、点一下黄、轮到你绿，站在你的角度看）、色弱友好（运行蓝、等你橙）
   - 显示正在做什么、屏幕边框发光、没有会话时隐藏、登录时自动启动
   - 总在最前（默认开，全屏 App 上也看得到）；关掉后灯板像普通窗口一样会被别的窗口挡住，点一下回到前面
@@ -41,7 +50,6 @@
   - 检查更新；评价、提建议（在 App 里直接提交，评价经审核后显示在 [Watchlamp 的网页](https://thermport.com/zh/watchlamp/) 上）；
     打赏（在浏览器里打开 Lemon Squeezy 的结账页）；
     出自 ThermPort 的开发者（打开 [thermport.com](https://thermport.com/zh/)：同一位开发者做的轻量 Mac 菜单栏温度与系统监控工具 ThermPort）
-- 同一个项目开了多个会话时，会显示成"项目名 #1""项目名 #2"。鼠标停在灯上能看到完整路径。
 
 > 小提示：MacBook 菜单栏图标太多时，macOS 会把放不下的图标藏到刘海后面。菜单栏里看不到小圆点时，右键灯板打开的是同一个菜单。
 
@@ -82,7 +90,7 @@ Claude Code ──hook 事件(JSON)──▶ Watchlamp hook ──▶ ~/.claude/
 - 钩子注册在 `~/.claude/settings.json`：SessionStart / UserPromptSubmit / PreToolUse / PostToolUse /
   PermissionRequest / Notification / Stop / StopFailure / SubagentStart/Stop 等 16 个事件。
 - `Watchlamp hook` 每次约 15 ms，不输出任何内容、永远返回 0，不会拦截或改变 Claude 的行为。
-- 整个 App 约 1 MB（Apple 芯片和 Intel 两份代码都在里面），安装包约 0.6 MB；CPU 不到 1%，内存约 16 MB（macOS 上一个只有菜单栏图标和一个窗口的空白 App 就要约 12 MB）。
+- 整个 App 约 1 MB（Apple 芯片和 Intel 两份代码都在里面），安装包约 0.7 MB；CPU 不到 1%，内存约 16 MB（macOS 上一个只有菜单栏图标和一个窗口的空白 App 就要约 12 MB）。
   提示音在一个单独的短进程里播放（`Watchlamp play-sound`），音频组件不会加载进 Watchlamp 本身；
   音量超过 100% 时用系统的峰值限幅器放大，不会破音。
 - 启动时和之后每天检查一次更新（读取 thermport.com/watchlamp/version.json，在一个单独的短进程里完成，网络组件不会加载进 Watchlamp 本身），有新版本时发一条系统通知；除此之外，只有点"检查更新"或发送评价、建议时才联网。
@@ -98,12 +106,13 @@ Claude Code ──hook 事件(JSON)──▶ Watchlamp hook ──▶ ~/.claude/
 ## 开发
 
 ```
-Sources/                  Swift 源码：Hook（事件→状态）、Model、Store、Board（灯板）、EdgeGlow（屏幕边框）、
+Sources/                  Swift 源码：Hook（事件→状态）、Model、Store、Project（按项目归组）、
+                          Board 和 Lens（灯板和灯）、HoverCard（悬停列表）、EdgeGlow（屏幕边框）、
                           App（菜单）、Chime（何时响）、Player（播放提示音）、Forms（评价 / 建议窗口）、
                           Website（检查更新、打赏）、Connection（连接 / 断开 Claude Code）、Lang（多语言）
 Resources/*.lproj/        各语言的界面文字（键就是英文原文，缺的翻译会显示英文；selftest.sh 会检查每种语言是否齐全）
 scripts/selftest.sh       用模拟事件跑一遍状态机，再测连接 / 断开和各语言翻译
-scripts/devtools.sh       开发版命令（不打包进 App）：snapshot 离屏渲染灯板截图（可指定语言）、status 列出会话
+scripts/devtools.sh       开发版命令（不打包进 App）：snapshot 离屏渲染灯板截图（可指定语言）、status 列出灯和会话
 scripts/release.sh        打发布包：Developer ID 签名 → 苹果公证 → 做 dmg → dmg 再公证
 scripts/RenderIcon.swift  编译时画 App 图标
 ```

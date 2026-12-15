@@ -1,8 +1,9 @@
 #!/bin/bash
 # Developer build with the commands that are not shipped in the app:
-#   scripts/devtools.sh snapshot out.png [h|v] [size] [palette] [lang]   render the board to a PNG (SNAPSHOT_CLEAR=1: transparent; LAMPS_ONLY=1: just the lamps)
+#   scripts/devtools.sh snapshot out.png [h|v] [size] [palette] [lang]   render the board to a PNG (SNAPSHOT_CLEAR=1: transparent; LAMPS_ONLY=1: just the lamps;
+#                                                                   SESSIONS=3: three sessions in the middle project)
 #   scripts/devtools.sh demo [seconds]                              put three sample lamps on the live board
-#   scripts/devtools.sh status                                      list the recorded sessions
+#   scripts/devtools.sh status                                      list the lamps and the recorded sessions
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEV="build/dev/watchlamp-dev"

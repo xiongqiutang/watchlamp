@@ -2,19 +2,25 @@
 
 English | [简体中文](README.zh-CN.md)
 
-*A status light for Claude Code on macOS: one lamp per session, readable from across the room.*
+*A status light for Claude Code on macOS: a lamp for every project and a light for every session, readable from across the room.*
 
-Watchlamp puts a floating board on your Mac's screen with one lamp for each Claude Code session, so you can tell which
-project is running and which one is waiting for you from across the room. It works with the Claude desktop app (the
-Code tab) and with `claude` in the terminal.
+Watchlamp puts a floating board on your Mac's screen with one lamp for each project you have Claude Code working in, so
+you can tell which one is running and which one is waiting for you from across the room. A project with several sessions
+holds a small light for each of them. It works with the Claude desktop app (the Code tab) and with `claude` in the
+terminal.
 
-![The board with three sessions: running, waiting for you, and done](screenshot.png)
+![The board with three projects: one running, one with three sessions of which one is waiting for you, and one done](screenshot.png)
 
 | Lamp (default "Classic" colors) | Meaning | Text under the lamp |
 |---|---|---|
 | 🟢 Green, with a breathing glow and a light circling the rim | Running | How long the turn has been running and what Claude is doing (e.g. "Command · Run the tests") |
 | 🔴 Red with ✋, blinking fast | Waiting for you: a permission prompt, a question or a plan to approve; ❗ when it stopped on an error | How long it has been waiting, and for what |
 | ⚫ Off with ✓ | Idle: the turn is done | How long ago it finished and how long it took |
+
+**Several sessions in one project** share its lamp: up to seven small lights inside it, each with its own color and
+blinking on its own. The glow around the lamp and the text under it follow the session that needs you most: waiting for
+you first, then running, then done. Past seven, the six that need you most stay and the number in the middle counts the
+rest. Sessions in git worktrees belong to their repository's lamp, whether Claude Code made the worktree or you did.
 
 The **edges of every screen can glow** too (all displays at once, and clicks go right through). By default they flash
 only while a session is waiting for you; you can also have them light up while Claude works.
@@ -29,17 +35,19 @@ menu; in Arabic the board is mirrored.
 ## Using it
 
 - **Move it**: drag the board anywhere, on your main display or another one, even down beside the Dock's icons; it
-  remembers where you put it. **Move
-  board to** in the menu sends it to a particular display in one click.
-- **Click a lamp** to switch to the app that session runs in (the Claude desktop app, Terminal, VS Code…).
-- **Hide a lamp**: right-click it and choose **Hide “project”**. A hidden project gets no lamp, no sound and no screen
-  glow, and its later sessions stay hidden too. **Lamps to show** in the menu lists every project with a tick; tick one
-  to bring it back, or choose **Show all**. If every lamp is hidden, one dark lamp stays on the board so you can still
-  right-click it.
+  remembers where you put it. **Move board to** in the menu sends it to a particular display in one click.
+- **Point at a lamp** to see its project's sessions, each with its title, its status and how long that has lasted.
+- **Click a lamp** to switch to the app its session runs in (the Claude desktop app, Terminal, VS Code…). In a lamp with
+  several sessions, click a small light for that session, or anywhere else for the one that needs you most.
+- **Hide a session or a project**: right-click its light and choose **Hide session “title”** or **Hide project “name”**.
+  What is hidden gets no light, no sound and no screen glow, and no longer affects its project's lamp. Hiding a session
+  hides only that one; hiding a project hides its later sessions too. **Lamps to show** in the menu lists every project
+  with its sessions; tick one to bring it back, or choose **Show all**. If everything is hidden, one dark lamp stays on
+  the board so you can still right-click it.
 - **Right-click the board**, or click the **small dot in the menu bar**, for the settings:
   - Lamp size: Small / Medium / Large / X-Large / Huge / Maximum (pick a bigger one if you sit farther away)
   - Layout: Horizontal / Vertical (a horizontal board wraps after 4 lamps in a row), and **Lamps only**: just the
-    round lamps on a small capsule, no names or text (hover over a lamp to see which project it is; up to 8 in a row)
+    round lamps on a small capsule, no names or text (up to 8 in a row)
   - Colors: Classic (working green, waiting red), Your turn (working red, click-me yellow, your turn green, as seen
     from your side of the desk), Color-blind friendly (working blue, waiting orange)
   - Show what it's doing, Screen edge glow, Hide board when there are no sessions, Launch at login
@@ -53,7 +61,6 @@ menu; in Arabic the board is mirrored.
     [Watchlamp's page](https://thermport.com/watchlamp/)); Leave a Tip… (opens the Lemon Squeezy checkout in your browser);
     From the maker of ThermPort… (opens [thermport.com](https://thermport.com/): ThermPort is a light Mac menu bar monitor by the
     same maker)
-- Several sessions in the same project show up as "project #1", "project #2". Hover over a lamp to see its full path.
 
 > Tip: when a MacBook's menu bar is crowded, macOS hides the icons that don't fit behind the notch. If you can't see the
 > dot in the menu bar, right-click the board: it opens the same menu.
@@ -100,14 +107,14 @@ Claude Code ──hook event (JSON)──▶ Watchlamp hook ──▶ ~/.claude/
   PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, StopFailure and SubagentStart/Stop.
 - `Watchlamp hook` takes about 15 ms per call, prints nothing and always exits 0, so it never blocks or changes what
   Claude does.
-- The whole app is about 1 MB (with code for both Apple silicon and Intel), and the disk image about 0.6 MB. It uses
+- The whole app is about 1 MB (with code for both Apple silicon and Intel), and the disk image about 0.7 MB. It uses
   under 1% CPU and about 16 MB of memory (an empty macOS app with just a menu bar icon and one window already takes
   about 12 MB). Alert sounds play in a separate, short-lived process (`Watchlamp play-sound`), so no audio code loads
   into Watchlamp itself; above 100% volume, the system's peak limiter makes them louder without clipping.
 - At launch and then once a day, it checks for updates (it reads thermport.com/watchlamp/version.json in a separate,
   short-lived process, so no networking code loads into Watchlamp itself) and shows a notification when there is a new
   version. Otherwise it goes online only when you choose Check for Updates… or send a review or a suggestion.
-- When a session's Claude Code process exits, its lamp disappears within 2 seconds; sessions with no activity for 12
+- When a session's Claude Code process exits, its light disappears within 2 seconds; sessions with no activity for 12
   hours are cleaned up as well.
 - A lamp stays lit while Claude waits on background work that ends by itself (subagents, workflows, or a test run,
   build or script started in the background), and shows what is running. Things that run until stopped (dev and
@@ -124,16 +131,17 @@ Claude Code ──hook event (JSON)──▶ Watchlamp hook ──▶ ~/.claude/
 ## Development
 
 ```
-Sources/                  Swift sources: Hook (events → state), Model, Store, Board (the board), EdgeGlow (screen
-                          edges), App (the menu), Chime (when to play a sound), Player (plays it), Forms (the review
-                          and suggestion windows), Website (update checks, tips), Connection (connecting to and
+Sources/                  Swift sources: Hook (events → state), Model, Store, Project (sessions grouped by project),
+                          Board and Lens (the board and its lights), HoverCard (the list by the mouse), EdgeGlow
+                          (screen edges), App (the menu), Chime (when to play a sound), Player (plays it), Forms (the
+                          review and suggestion windows), Website (update checks, tips), Connection (connecting to and
                           disconnecting from Claude Code), Lang (languages)
 Resources/*.lproj/        the interface text in each language (the keys are the English text, so a missing translation
                           shows the English; selftest.sh checks that every language is complete)
 scripts/selftest.sh       runs the state machine on simulated events, then tests connecting, disconnecting and the
                           translations
 scripts/devtools.sh       developer commands, not shipped in the app: snapshot renders a board screenshot offscreen
-                          (in any language), status lists the sessions
+                          (in any language), status lists the lamps and sessions
 scripts/release.sh        builds a release: Developer ID signing → Apple notarization → disk image → notarizes the disk
                           image too
 scripts/RenderIcon.swift  draws the app icon at build time

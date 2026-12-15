@@ -53,7 +53,6 @@
 "Sound when done" = "Звук по завершении";
 "No sessions" = "Нет сеансов";
 "Lights up when Claude Code starts working" = "Загорается, когда Claude Code начинает работу";
-"Watchlamp: no Claude Code session detected yet" = "Watchlamp: сеансы Claude Code пока не обнаружены";
 "Running in %@ · click to switch to it" = "Работает в %@ · нажмите, чтобы перейти";
 "Watchlamp: no sessions" = "Watchlamp: нет сеансов";
 "Watchlamp: %ld working, %ld waiting for you, %ld sessions in total" = "Watchlamp: работают — %ld, ждут вас — %ld, всего сеансов — %ld";
@@ -67,7 +66,11 @@
 "Lamps only" = "Только лампы";
 "Colors" = "Цвета";
 "Show what it's doing" = "Показывать, что он делает";
-"Hide “%@”" = "Скрыть «%@»";
+"Hide session “%@”" = "Скрыть сеанс «%@»";
+"Hide project “%@”" = "Скрыть проект «%@»";
+"Session %ld" = "Сеанс %ld";
+"%ld sessions" = "Сеансов: %ld";
+"+ %ld hidden" = "Скрыто: %ld";
 "Lamps to show" = "Показывать лампы";
 "Show all" = "Показать все";
 "All lamps hidden" = "Все лампы скрыты";
